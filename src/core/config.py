@@ -38,6 +38,9 @@ class Settings:
     RETRIEVAL_MAX_DISTANCE = float(os.getenv("RETRIEVAL_MAX_DISTANCE", 0.75))
     MAX_CONTEXT_CHUNKS = int(os.getenv("MAX_CONTEXT_CHUNKS", 3))
     MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", 3500))
+    MIN_ANSWER_CHARS = int(os.getenv("MIN_ANSWER_CHARS", 40))
+    MIN_ANSWER_CONTEXT_OVERLAP = float(os.getenv("MIN_ANSWER_CONTEXT_OVERLAP", 0.08))
+    MIN_QUERY_ANSWER_OVERLAP = float(os.getenv("MIN_QUERY_ANSWER_OVERLAP", 0.10))
 
     # Generation
     LLM_MAX_NEW_TOKENS = int(os.getenv("LLM_MAX_NEW_TOKENS", 96))
