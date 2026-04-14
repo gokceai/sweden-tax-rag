@@ -84,7 +84,7 @@ class AnswerGenerator:
 
         model = AutoModelForCausalLM.from_pretrained(
             self.model_path,
-            torch_dtype=self.dtype,
+            dtype=self.dtype,
             low_cpu_mem_usage=True,
             device_map="auto" if self.device == "cuda" else None,
         )
@@ -206,8 +206,25 @@ class AnswerGenerator:
         if len(combined_context) > self.settings.MAX_CONTEXT_CHARS:
             combined_context = combined_context[: self.settings.MAX_CONTEXT_CHARS]
 
-        prompt = self.settings.SYSTEM_PROMPT.format(context=combined_context, query=query)
-        inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
+        messages = [
+            {
+                "role": "system",
+                "content": self.settings.SYSTEM_PROMPT_CONTENT.format(
+                    context=combined_context,
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"QUESTION: {query}",
+            },
+        ]
+
+        inputs = self.tokenizer.apply_chat_template(
+            messages,
+            add_generation_prompt=True,
+            return_tensors="pt",
+            return_dict=True,
+        ).to(self.device)
 
         with torch.inference_mode():
             outputs = self.model.generate(
@@ -220,12 +237,6 @@ class AnswerGenerator:
             )
 
         input_length = inputs["input_ids"].shape[-1]
-        answer = self.tokenizer.decode(
-            outputs[0][input_length:],
-            skip_special_tokens=True,
+        return self.tokenizer.decode(
+            outputs[0][input_length:], skip_special_tokens=True
         ).strip()
-
-        if self._should_reject_answer(query, answer, trimmed_contexts):
-            return self.settings.WARNING_PROMPT
-
-        return answer

@@ -8,20 +8,36 @@ logger = logging.getLogger(__name__)
 
 
 def ask_question(question: str) -> tuple[str, str]:
-    """Call RAG + LLM directly — no HTTP roundtrip needed in single-container deployment."""
     prompt = (question or "").strip()
     if len(prompt) < 5:
         return "", "Question must be at least 5 characters."
     try:
-        from src.core.dependencies import get_answer_generator, get_rag_engine  # noqa: PLC0415
+        from src.core.dependencies import get_answer_generator, get_rag_engine
 
         contexts = get_rag_engine().retrieve_context(
             prompt,
             top_k=settings.RETRIEVAL_TOP_K,
         )
+
+        logger.info(
+            "ask_question query=%r context_count=%d context_chars=%d",
+            prompt[:100],
+            len(contexts),
+            sum(len(c) for c in contexts),
+        )
+
         if not contexts:
+            logger.warning("ask_question no_context query=%r", prompt[:100])
             return settings.WARNING_PROMPT, ""
+
         answer = get_answer_generator().generate_answer(prompt, contexts)
+
+        logger.info(
+            "ask_question answer_length=%d answer_preview=%r",
+            len(answer),
+            answer[:200],
+        )
+
         return answer, ""
     except Exception as exc:
         logger.exception("ask_question failed: %s", exc)

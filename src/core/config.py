@@ -25,7 +25,10 @@ class Settings:
     MASTER_ENCRYPTION_KEY = os.getenv("MASTER_ENCRYPTION_KEY")
 
     # LLM & embeddings
-    LLM_MODEL_PATH = os.getenv("LLM_MODEL_PATH", "meta-llama/Llama-3.2-1B-Instruct")
+    #LLM_MODEL_PATH = os.getenv("LLM_MODEL_PATH", "meta-llama/Llama-3.2-1B-Instruct")
+    # config.py'de değiştirin:
+    LLM_MODEL_PATH = os.getenv("LLM_MODEL_PATH", "Qwen/Qwen2.5-1.5B-Instruct")
+
     EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
     EMBEDDING_DEVICE = os.getenv("EMBEDDING_DEVICE", "auto").lower()
     LLM_DEVICE = os.getenv("LLM_DEVICE", "auto").lower()
@@ -35,15 +38,16 @@ class Settings:
     CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", 50))
     RETRIEVAL_TOP_K = int(os.getenv("RETRIEVAL_TOP_K", 3))
     RETRIEVAL_FETCH_K = int(os.getenv("RETRIEVAL_FETCH_K", 8))
-    RETRIEVAL_MAX_DISTANCE = float(os.getenv("RETRIEVAL_MAX_DISTANCE", 0.75))
+    RETRIEVAL_MAX_DISTANCE = float(os.getenv("RETRIEVAL_MAX_DISTANCE", 0.55))
     MAX_CONTEXT_CHUNKS = int(os.getenv("MAX_CONTEXT_CHUNKS", 3))
     MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", 3500))
+    MIN_ANSWER_CONTEXT_OVERLAP=0.08
     MIN_ANSWER_CHARS = int(os.getenv("MIN_ANSWER_CHARS", 40))
     MIN_ANSWER_CONTEXT_OVERLAP = float(os.getenv("MIN_ANSWER_CONTEXT_OVERLAP", 0.08))
     MIN_QUERY_ANSWER_OVERLAP = float(os.getenv("MIN_QUERY_ANSWER_OVERLAP", 0.10))
 
     # Generation
-    LLM_MAX_NEW_TOKENS = int(os.getenv("LLM_MAX_NEW_TOKENS", 96))
+    LLM_MAX_NEW_TOKENS = int(os.getenv("LLM_MAX_NEW_TOKENS", 250))
     LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", 0.1))
 
     _IS_HF_SPACE = bool(os.getenv("SPACE_ID") or os.getenv("SPACE_HOST"))
@@ -60,8 +64,7 @@ class Settings:
         except ImportError:
             return "cpu"
 
-    SYSTEM_PROMPT = """<|begin_of_text|><|start_header_id|>system<|end_header_id|>
-You answer ONLY from the provided context.
+    SSYSTEM_PROMPT_CONTENT = """You answer ONLY from the provided context.
 
 Rules:
 - If the answer is not clearly supported by the context, say: "Based on the provided documents, I cannot answer this."
@@ -71,8 +74,7 @@ Rules:
 - Do not use outside knowledge.
 
 CONTEXT:
-{context}<|eot_id|><|start_header_id|>user<|end_header_id|>
-QUESTION: {query}<|eot_id|><|start_header_id|>assistant<|end_header_id|>"""
+{context}"""
 
     WARNING_PROMPT = "I am sorry, but I couldn't find any relevant legal documents to answer your question."
 

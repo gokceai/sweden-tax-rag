@@ -9,11 +9,13 @@ if [ -n "${SPACE_HOST}" ] || [ -n "${SPACE_ID}" ]; then
     IS_HF_SPACE=true
 fi
 
-DEFAULT_SEED_ON_STARTUP=true
-if [ "${IS_HF_SPACE}" = "true" ]; then
-    DEFAULT_SEED_ON_STARTUP=false
-fi
-SEED_ON_STARTUP="${SEED_ON_STARTUP:-$DEFAULT_SEED_ON_STARTUP}"
+# DEFAULT_SEED_ON_STARTUP=true
+# if [ "${IS_HF_SPACE}" = "true" ]; then
+#     DEFAULT_SEED_ON_STARTUP=false
+# fi
+# SEED_ON_STARTUP="${SEED_ON_STARTUP:-$DEFAULT_SEED_ON_STARTUP}"
+
+SEED_ON_STARTUP=true
 
 DATASET_HASH=""
 if [ -f "$DATASET" ]; then
