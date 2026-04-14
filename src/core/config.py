@@ -64,7 +64,7 @@ class Settings:
         except ImportError:
             return "cpu"
 
-    SSYSTEM_PROMPT_CONTENT = """You answer ONLY from the provided context.
+    SYSTEM_PROMPT_CONTENT = """You answer ONLY from the provided context.
 
 Rules:
 - If the answer is not clearly supported by the context, say: "Based on the provided documents, I cannot answer this."
