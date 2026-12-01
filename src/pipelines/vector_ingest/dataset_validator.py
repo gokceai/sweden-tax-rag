@@ -1,140 +1,137 @@
-"""Validate chunked JSONL dataset quality before ingest.
-
-Checks:
-- JSON parsing
-- required schema fields
-- duplicate chunk IDs
-- text presence/type
-- numeric field types and chunk index validity
-- optional consistency for word/char counters
-"""
+"""Read and validate the exact JSONL rows an ingest run will write."""
 
 import argparse
-import json
 from collections import Counter
+from datetime import date
+import json
 from pathlib import Path
+import re
+from urllib.parse import urlsplit
 
 
-REQUIRED_FIELDS = [
-    "chunk_id",
-    "doc_id",
-    "chunk_index",
-    "title",
-    "url",
-    "source",
-    "authority",
-    "jurisdiction",
-    "language",
-    "topic",
-    "source_family",
-    "source_type",
-    "legal_weight",
-    "chunk_word_count",
-    "chunk_char_count",
-    "content_hash",
-    "text",
-]
+TEXT_FIELDS = {
+    "chunk_id", "doc_id", "title", "source", "authority", "jurisdiction",
+    "language", "topic", "source_family", "source_type", "content_hash",
+}
+INTEGER_FIELDS = {"chunk_index", "chunk_word_count", "chunk_char_count", "legal_weight"}
+REQUIRED_FIELDS = TEXT_FIELDS | INTEGER_FIELDS | {"text", "url"}
+SFS_VERSION_FIELDS = (
+    "snapshot_current", "provision_version", "source_kind", "valid_from", "valid_until", "evidence_sha256",
+)
+SHA256 = re.compile(r"[a-f0-9]{64}")
+
+
+def _nonempty_string(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _valid_https(value) -> bool:
+    if not isinstance(value, str) or "\\" in value or any(c.isspace() or ord(c) < 32 for c in value):
+        return False
+    try:
+        url = urlsplit(value)
+        return url.scheme == "https" and bool(url.hostname) and url.username is None and url.port != 0
+    except ValueError:
+        return False
+
+
+def _valid_source(row: dict) -> bool:
+    if not _valid_https(row.get("url")):
+        return False
+    if row.get("source_type") != "consolidated_sfs":
+        return True
+    if not all(_nonempty_string(row.get(key)) for key in ("sfs_number", "provision")):
+        return False
+    try:
+        snapshot = row.get("snapshot_date")
+        if date.fromisoformat(snapshot).isoformat() != snapshot:
+            return False
+        if not any(field in row for field in SFS_VERSION_FIELDS):
+            return True
+        start, end, current = row.get("valid_from"), row.get("valid_until"), row.get("snapshot_current")
+        if type(current) is not bool or row.get("source_kind") not in {"provision", "transition", "annex"}:
+            return False
+        if not all(SHA256.fullmatch(row.get(field) or "") for field in ("provision_version", "evidence_sha256")):
+            return False
+        for bound in (start, end):
+            if bound is not None and date.fromisoformat(bound).isoformat() != bound:
+                return False
+        if start and end and start >= end:
+            return False
+        if current:
+            return (start is None or start <= snapshot) and (end is None or snapshot < end)
+        return row["source_kind"] == "provision" and bool(start and end and end <= snapshot)
+    except (TypeError, ValueError):
+        return False
+
+
+def read_and_validate_chunks(input_path: Path) -> tuple[list[dict], bool, dict]:
+    rows = []
+    issues = Counter()
+    ids = Counter()
+    with input_path.open(encoding="utf-8") as source:
+        for line in source:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                issues["json_errors"] += 1
+                continue
+            if not isinstance(row, dict):
+                issues["json_errors"] += 1
+                continue
+
+            rows.append(row)
+            if REQUIRED_FIELDS - row.keys():
+                issues["missing_required_field_rows"] += 1
+            if any(type(row.get(key)) is not int for key in INTEGER_FIELDS) or any(
+                not _nonempty_string(row.get(key)) for key in TEXT_FIELDS
+            ):
+                issues["bad_type_rows"] += 1
+            if any(type(row.get(key)) is int and row[key] < 0 for key in INTEGER_FIELDS):
+                issues["negative_index_rows"] += 1
+            if not _valid_source(row):
+                issues["invalid_source_rows"] += 1
+            if isinstance(row.get("chunk_id"), str):
+                ids[row["chunk_id"]] += 1
+
+            text = row.get("text")
+            if not _nonempty_string(text):
+                issues["empty_or_invalid_text_rows"] += 1
+            elif len(text.split()) != row.get("chunk_word_count") or len(text) != row.get("chunk_char_count"):
+                issues["word_or_char_count_mismatch_rows"] += 1
+
+    issues["duplicate_chunk_ids"] = sum(count > 1 for count in ids.values())
+    report = {"file": str(input_path), "total_rows": len(rows)}
+    for key in (
+        "json_errors", "missing_required_field_rows", "duplicate_chunk_ids",
+        "empty_or_invalid_text_rows", "bad_type_rows", "negative_index_rows",
+        "invalid_source_rows", "word_or_char_count_mismatch_rows",
+    ):
+        report[key] = issues[key]
+    return rows, bool(rows) and not any(issues.values()), report
 
 
 def validate_chunks(input_path: Path) -> tuple[bool, dict]:
-    rows = []
-    json_errors = []
-    for line_no, line in enumerate(input_path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            obj = json.loads(line)
-            obj["_line"] = line_no
-            rows.append(obj)
-        except Exception as exc:
-            json_errors.append((line_no, str(exc)))
-
-    missing = []
-    empty_text = []
-    bad_types = []
-    negative_index = []
-
-    for row in rows:
-        missing_fields = [f for f in REQUIRED_FIELDS if f not in row]
-        if missing_fields:
-            missing.append((row.get("_line"), row.get("chunk_id"), missing_fields))
-
-        text = row.get("text")
-        if not isinstance(text, str) or not text.strip():
-            empty_text.append((row.get("_line"), row.get("chunk_id")))
-
-        if not isinstance(row.get("chunk_index"), int):
-            bad_types.append((row.get("_line"), row.get("chunk_id"), "chunk_index", type(row.get("chunk_index")).__name__))
-        elif row.get("chunk_index") < 0:
-            negative_index.append((row.get("_line"), row.get("chunk_id"), row.get("chunk_index")))
-
-        if not isinstance(row.get("chunk_word_count"), int):
-            bad_types.append(
-                (row.get("_line"), row.get("chunk_id"), "chunk_word_count", type(row.get("chunk_word_count")).__name__)
-            )
-        if not isinstance(row.get("chunk_char_count"), int):
-            bad_types.append(
-                (row.get("_line"), row.get("chunk_id"), "chunk_char_count", type(row.get("chunk_char_count")).__name__)
-            )
-        if not isinstance(row.get("legal_weight"), int):
-            bad_types.append((row.get("_line"), row.get("chunk_id"), "legal_weight", type(row.get("legal_weight")).__name__))
-
-    chunk_ids = [row.get("chunk_id") for row in rows]
-    duplicates = [cid for cid, count in Counter(chunk_ids).items() if count > 1]
-
-    word_char_mismatch = []
-    for row in rows:
-        text = row.get("text", "") if isinstance(row.get("text"), str) else ""
-        wc = len(text.split())
-        cc = len(text)
-        if row.get("chunk_word_count") != wc or row.get("chunk_char_count") != cc:
-            word_char_mismatch.append(
-                (row.get("_line"), row.get("chunk_id"), row.get("chunk_word_count"), wc, row.get("chunk_char_count"), cc)
-            )
-
-    report = {
-        "file": str(input_path),
-        "total_rows": len(rows),
-        "json_errors": len(json_errors),
-        "missing_required_field_rows": len(missing),
-        "duplicate_chunk_ids": len(duplicates),
-        "empty_or_invalid_text_rows": len(empty_text),
-        "bad_type_rows": len(bad_types),
-        "negative_chunk_index_rows": len(negative_index),
-        "word_or_char_count_mismatch_rows": len(word_char_mismatch),
-    }
-    clean = not any([json_errors, missing, duplicates, empty_text, bad_types, negative_index])
+    _, clean, report = read_and_validate_chunks(input_path)
     return clean, report
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate chunked JSONL dataset.")
-    parser.add_argument("--input", required=True, help="Path to chunks JSONL file")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True, type=Path)
     args = parser.parse_args()
-
-    input_path = Path(args.input)
-    if not input_path.exists():
-        print(f"ERROR: file not found: {input_path}")
-        return 1
-
-    clean, report = validate_chunks(input_path)
+    try:
+        clean, report = validate_chunks(args.input)
+    except (OSError, UnicodeError) as exc:
+        parser.error(str(exc))
     print("VALIDATION REPORT")
-    for key in [
-        "file",
-        "total_rows",
-        "json_errors",
-        "missing_required_field_rows",
-        "duplicate_chunk_ids",
-        "empty_or_invalid_text_rows",
-        "bad_type_rows",
-        "negative_chunk_index_rows",
-        "word_or_char_count_mismatch_rows",
-    ]:
-        print(f"{key}: {report[key]}")
+    for key, value in report.items():
+        print(f"{key}: {value}")
     print(f"status: {'PASS' if clean else 'FAIL'}")
     return 0 if clean else 2
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

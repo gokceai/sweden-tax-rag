@@ -97,6 +97,10 @@ def _iter_rows(path: Path) -> Iterator[tuple[int, dict[str, Any] | None, str | N
             if not isinstance(row, dict):
                 yield lineno, None, f"JSON root must be object/dict, got {type(row).__name__}"
                 continue
+            text = row.get("text")
+            if not isinstance(text, str) or not text.strip():
+                yield lineno, None, "'text' must be a nonempty string"
+                continue
             yield lineno, row, None
 
 
@@ -112,10 +116,7 @@ def _source_name_for_row(row: dict[str, Any], lineno: int) -> str:
 def _reset_chroma(vector_db) -> None:
     collection_name = vector_db.collection_name
     print(f"resetting_chroma_collection: {collection_name}")
-    try:
-        vector_db.client.delete_collection(name=collection_name)
-    except Exception:
-        pass
+    vector_db.client.delete_collection(name=collection_name)
     vector_db.collection = vector_db._init_collection()
 
 
@@ -134,6 +135,23 @@ def main() -> int:
     if not input_path.is_file():
         print(f"ERROR: input path is not a file: {input_path}")
         return 1
+
+    reset = args.reset_all or args.reset_chroma_collection or args.reset_document_store
+    if args.limit < 0 or (reset and args.limit):
+        print("ERROR: --limit must be nonnegative and cannot be combined with reset options.")
+        return 1
+
+    rows = _iter_rows(input_path)
+    if reset:
+        validated_rows = list(rows)
+        if not validated_rows:
+            print("ERROR: a reset requires a nonempty input dataset.")
+            return 3
+        for lineno, _, error in validated_rows:
+            if error:
+                print(f"ERROR line={lineno}: {error}")
+                return 3
+        rows = iter(validated_rows)
 
     try:
         vector_db = get_vector_db_manager()
@@ -165,18 +183,14 @@ def main() -> int:
     seen_docs = 0
 
     try:
-        for lineno, row, parse_error in _iter_rows(input_path):
+        for lineno, row, parse_error in rows:
             if parse_error:
                 skipped_docs += 1
                 print(f"SKIP line={lineno}: {parse_error}")
                 continue
             assert row is not None
 
-            text = (row.get("text") or "").strip()
-            if not text:
-                skipped_docs += 1
-                print(f"SKIP line={lineno}: missing/empty 'text'")
-                continue
+            text = row["text"].strip()
 
             seen_docs += 1
             if args.limit and seen_docs > args.limit:

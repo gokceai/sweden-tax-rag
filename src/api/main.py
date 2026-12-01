@@ -1,5 +1,4 @@
 import logging
-import os
 import threading
 
 from src.core.config import settings
@@ -10,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 _demo = build_app()
 
-if settings.LLM_EAGER_LOAD:
+if settings.LLM_EAGER_LOAD and not settings.SFS_HYBRID_SEARCH:
     def _warmup():
         try:
             get_answer_generator().load()
@@ -21,7 +20,7 @@ if settings.LLM_EAGER_LOAD:
 
 if __name__ == "__main__":
     _demo.launch(
-        server_name="0.0.0.0",
+        server_name=settings.API_HOST,
         server_port=settings.API_PORT,
         ssr_mode=False,
         show_error=True,

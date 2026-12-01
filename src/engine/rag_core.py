@@ -1,5 +1,8 @@
 import logging
 
+from src.core.exceptions import DataIntegrityError
+from src.engine.sfs_search import SfsSearch
+
 logger = logging.getLogger(__name__)
 
 
@@ -8,8 +11,37 @@ class RAGEngine:
         self.vector_db = vector_db
         self.document_repo = document_repo
         self.settings = settings
+        self.sfs_search = (
+            SfsSearch(vector_db, getattr(settings, "SFS_CORPUS_PATH", None), settings.RETRIEVAL_MAX_DISTANCE)
+            if getattr(settings, "SFS_HYBRID_SEARCH", False) else None
+        )
+
+    def _within_retrieval_limit(self, item):
+        distance = item.get("distance")
+        return item.get("lexical_match") or (distance is not None and distance <= self.settings.RETRIEVAL_MAX_DISTANCE)
 
     def retrieve_context(self, query: str, top_k: int | None = None) -> list[str]:
+        return [item["decrypted_text"] for item in self.retrieve_chunks(query, top_k)]
+
+    def retrieve_provisions(self, query: str) -> list[list[dict]]:
+        if not self.sfs_search:
+            return [[match] for match in self.retrieve_chunks(query)]
+
+        candidates = self.sfs_search.search(query, self.settings.RETRIEVAL_FETCH_K)
+        groups = {
+            self.sfs_search.provision_ids(item): item.get("as_of")
+            for item in candidates
+            if self._within_retrieval_limit(item)
+        }
+        if not any(item.get("exact_reference") for item in candidates):
+            groups = dict(list(groups.items())[:self.settings.RETRIEVAL_TOP_K])
+        ids = list(dict.fromkeys(chunk_id for group in groups for chunk_id in group))
+        chunks = {chunk["chunk_id"]: chunk for chunk in self.document_repo.get_document_chunks(ids)}
+        if len(chunks) != len(ids):
+            raise DataIntegrityError("The indexed provision is missing source chunks")
+        return [[{**chunks[cid], "as_of": window} for cid in group] for group, window in groups.items()]
+
+    def retrieve_chunks(self, query: str, top_k: int | None = None) -> list[dict]:
         """
         Retrieval flow:
         1. Fetch more candidates than final top_k
@@ -19,14 +51,11 @@ class RAGEngine:
         """
         top_k = top_k or self.settings.RETRIEVAL_TOP_K
 
-        candidates = self.vector_db.search_similar(
-            query,
-            n_results=self.settings.RETRIEVAL_FETCH_K,
-        )
+        search = self.sfs_search.search if self.sfs_search else self.vector_db.search_similar
+        candidates = search(query, n_results=self.settings.RETRIEVAL_FETCH_K)
 
         logger.info(
-            "retrieval.start query=%r fetch_k=%s top_k=%s threshold=%s candidates=%s",
-            query[:200],
+            "retrieval.start fetch_k=%s top_k=%s threshold=%s candidates=%s",
             self.settings.RETRIEVAL_FETCH_K,
             top_k,
             self.settings.RETRIEVAL_MAX_DISTANCE,
@@ -48,15 +77,10 @@ class RAGEngine:
             )
 
         if not candidates:
-            logger.info("retrieval.empty query=%r", query[:200])
+            logger.info("retrieval.empty")
             return []
 
-        filtered = [
-            item
-            for item in candidates
-            if item["distance"] is not None
-            and item["distance"] <= self.settings.RETRIEVAL_MAX_DISTANCE
-        ]
+        filtered = [item for item in candidates if self._within_retrieval_limit(item)]
 
         logger.info(
             "retrieval.filtered kept=%s dropped=%s kept_ids=%s",
@@ -73,8 +97,7 @@ class RAGEngine:
 
         if not filtered:
             logger.info(
-                "retrieval.none_passed_threshold query=%r threshold=%s",
-                query[:200],
+                "retrieval.none_passed_threshold threshold=%s",
                 self.settings.RETRIEVAL_MAX_DISTANCE,
             )
             return []
@@ -86,10 +109,10 @@ class RAGEngine:
 
         items = self.document_repo.get_document_chunks(chunk_ids)
         if not items:
-            logger.info("retrieval.sqlite_empty chunk_ids=%s query=%r", chunk_ids, query[:200])
+            logger.info("retrieval.sqlite_empty chunk_ids=%s", chunk_ids)
             return []
 
-        contexts: list[str] = []
+        contexts: list[dict] = []
         total_chars = 0
 
         for item in items:
@@ -113,14 +136,13 @@ class RAGEngine:
                 )
                 break
 
-            contexts.append(text)
+            contexts.append({**item, "decrypted_text": text})
             total_chars += len(text)
 
         logger.info(
-            "retrieval.final contexts=%s total_chars=%s query=%r",
+            "retrieval.final contexts=%s total_chars=%s",
             len(contexts),
             total_chars,
-            query[:200],
         )
 
         return contexts

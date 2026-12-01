@@ -11,6 +11,7 @@ class Settings:
     PROJECT_DESCRIPTION = "RAG engine with encryption for Swedish tax laws."
 
     # Network
+    API_HOST = os.getenv("API_HOST", "0.0.0.0")
     API_PORT = int(os.getenv("API_PORT", 7860))
 
     # ChromaDB
@@ -39,6 +40,17 @@ class Settings:
     RETRIEVAL_TOP_K = int(os.getenv("RETRIEVAL_TOP_K", 3))
     RETRIEVAL_FETCH_K = int(os.getenv("RETRIEVAL_FETCH_K", 8))
     RETRIEVAL_MAX_DISTANCE = float(os.getenv("RETRIEVAL_MAX_DISTANCE", 0.55))
+    SFS_HYBRID_SEARCH = os.getenv("SFS_HYBRID_SEARCH", "false").lower() == "true"
+    SFS_RELEASE_ID = os.getenv("SFS_RELEASE_ID")
+    SFS_CORPUS_PATH = os.getenv("SFS_CORPUS_PATH")
+    SFS_RESEARCH_CONCURRENCY = int(os.getenv("SFS_RESEARCH_CONCURRENCY", "4"))
+    SFS_TRANSLATION_MODEL = os.getenv("SFS_TRANSLATION_MODEL", "Helsinki-NLP/opus-mt-sv-en")
+    SFS_TRANSLATION_REVISION = os.getenv("SFS_TRANSLATION_REVISION", "a66266b25c226b4666d58f8b8c1ee62a74386cfc")
+    SFS_TURKISH_MODEL = os.getenv("SFS_TURKISH_MODEL", "Helsinki-NLP/opus-mt_tiny_eng-tur")
+    SFS_TURKISH_REVISION = os.getenv("SFS_TURKISH_REVISION", "daadff27d04f77a1f37b43ab4983ee50468ea7d7")
+    SFS_OPERATOR_NAME = os.getenv("SFS_OPERATOR_NAME", "").strip()
+    SFS_PRIVACY_EMAIL = os.getenv("SFS_PRIVACY_EMAIL", "").strip()
+    LEGAL_EMBLEMS_DIR = os.getenv("LEGAL_EMBLEMS_DIR", "").strip()
     MAX_CONTEXT_CHUNKS = int(os.getenv("MAX_CONTEXT_CHUNKS", 3))
     MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", 3500))
     MIN_ANSWER_CONTEXT_OVERLAP=0.08
@@ -69,11 +81,17 @@ class Settings:
 Rules:
 - If the answer is not clearly supported by the context, say: "Based on the provided documents, I cannot answer this."
 - Prefer a short direct answer in 2-5 sentences.
+- Use the same language as the question.
 - Do not produce generic step-by-step reasoning.
 - Do not list headings, box numbers, or section names unless the user explicitly asks for them.
 - Do not use outside knowledge.
 
 CONTEXT:
+{context}"""
+
+    SFS_SYSTEM_PROMPT = """Answer the question with the value or rule stated in the Swedish legal excerpt. Reply in the language of the question in one sentence. If the excerpt has no answer, say so.
+
+Excerpt:
 {context}"""
 
     WARNING_PROMPT = "I am sorry, but I couldn't find any relevant legal documents to answer your question."

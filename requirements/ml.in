@@ -4,3 +4,5 @@
 torch==2.5.1
 transformers==5.5.0
 sentence-transformers==5.3.0
+sentencepiece==0.2.3
+sacremoses==0.2.0

@@ -1,0 +1,93 @@
+<div class="bench" id="tax-bench" data-state="idle">
+  <header class="bench-header">
+    <a class="bench-brand" href="#bench-top">
+      <span class="law-mark" aria-hidden="true">§</span>
+      <span><strong data-copy="brand"></strong><small data-copy="independent"></small></span>
+    </a>
+    <nav class="bench-nav">
+      <a href="#official-references" data-scroll="official-references" data-copy="sources"></a>
+      <div class="language-picker">
+        <button class="language-trigger" id="bench-language" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="bench-language-options">
+          <span class="globe-icon" aria-hidden="true"></span>
+          <span id="bench-language-value">English</span>
+          <span class="menu-chevron" aria-hidden="true"></span>
+        </button>
+        <ul id="bench-language-options" class="language-options" role="menu" aria-labelledby="bench-language" hidden>
+          <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-language="tr" tabindex="-1" lang="tr">Türkçe</button></li>
+          <li role="none"><button type="button" role="menuitemradio" aria-checked="true" data-language="en" tabindex="-1" lang="en">English</button></li>
+          <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-language="sv" tabindex="-1" lang="sv">Svenska</button></li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <section class="bench-stage" aria-labelledby="law-title">
+    <div class="court-art" aria-hidden="true">
+      <div class="court-arch"></div><div class="court-floor"></div>
+      <div class="scales-shadow"></div>
+      <div class="scales">
+        <i class="scale-base"></i><i class="scale-pillar"></i><i class="scale-finial"></i>
+        <div class="scale-balance">
+          <i class="scale-beam"></i><i class="scale-pivot"></i>
+          <div class="scale-pan scale-pan-left"></div><div class="scale-pan scale-pan-right"></div>
+        </div>
+      </div>
+      <div class="voice-wave"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <h1 id="law-title" data-copy="title"></h1>
+    <p class="bench-intro" data-copy="intro"></p>
+    <form id="bench-form" class="bench-form" autocomplete="off">
+      <label for="tax-question" class="sr-only" data-copy="question"></label>
+      <textarea id="tax-question" rows="2" data-placeholder="placeholder"></textarea>
+      <div class="composer-actions">
+        <button class="round-action voice-button" id="bench-voice" type="button" aria-label="Speak" aria-pressed="false" aria-describedby="voice-status" data-action="speak">
+          <span class="wave-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button class="round-action search-button" id="research-submit" type="submit" aria-label="Find provisions">
+          <span class="submit-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+    </form>
+    <p id="voice-status" class="voice-status" role="status"></p>
+    <p class="bench-voice-note" data-copy="voiceNote"></p>
+  </section>
+
+  <div class="bench-topics" aria-labelledby="topic-title">
+    <span id="topic-title" data-copy="topics"></span>
+    <button type="button" data-example="vat" data-copy="vat"></button>
+    <button type="button" data-example="residence" data-copy="residence"></button>
+    <button type="button" data-example="fTax" data-copy="fTax"></button>
+    <button type="button" data-example="history" data-copy="history"></button>
+  </div>
+
+  <div class="bench-columns">
+    <section class="bench-results" id="bench-results" aria-labelledby="results-title" aria-busy="false">
+      <div class="results-header">
+        <h2 id="results-title" tabindex="-1" data-copy="results"></h2>
+        <div id="results-count" class="results-count"></div>
+      </div>
+      <p class="search-status" id="search-status" role="status"></p>
+      <div class="results-body" id="research-answer"></div>
+    </section>
+    <aside class="bench-sources" id="official-references" tabindex="-1" aria-labelledby="sources-title">
+      <div class="source-region"><span class="country-flag" data-country="{{jurisdiction}}" aria-hidden="true"></span><span data-copy="{{jurisdiction_name}}"></span></div>
+      <h2 id="sources-title" data-copy="sources"></h2>
+      {{institutions}}
+    </aside>
+  </div>
+
+  <div class="bench-footer">
+    <p data-copy="disclaimer"></p>
+    <nav>
+      <button type="button" data-policy="terms" data-copy="terms"></button>
+      <button type="button" data-policy="privacy" data-copy="privacy"></button>
+    </nav>
+  </div>
+  <dialog class="policy-dialog" id="bench-policy" aria-labelledby="policy-title">
+    <div class="policy-heading">
+      <h2 id="policy-title"></h2>
+      <form method="dialog"><button class="policy-close" type="submit" data-copy="close"></button></form>
+    </div>
+    <div id="policy-body"></div>
+  </dialog>
+</div>

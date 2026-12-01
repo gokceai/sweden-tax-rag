@@ -30,7 +30,17 @@ def main() -> int:
     parser.add_argument("--reset-document-store", action="store_true", help="Delete all rows from SQLite document store before ingest")
     parser.add_argument("--reconcile-missing", action="store_true", help="Delete stale chunk IDs from stores after a successful ingest")
     parser.add_argument("--limit", type=int, default=0, help="Optional ingest row limit")
+    parser.add_argument("--batch-size", type=int, default=1, help="Number of chunks to embed and write together")
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
+    if args.limit < 0:
+        parser.error("--limit cannot be negative")
+    destructive = args.reset_chroma_collection or args.reset_document_store or args.reconcile_missing
+    if destructive and not args.apply:
+        parser.error("reset and reconcile options require --apply")
+    if destructive and args.limit:
+        parser.error("--limit cannot be combined with reset or reconcile options")
 
     input_path = Path(args.input)
     if not input_path.exists():
@@ -50,6 +60,8 @@ def main() -> int:
     run_step([py, str(base / "ingest_precheck.py"), "--input", str(normalized_output)], "Precheck")
 
     ingest_cmd = [py, str(base / "chunk_ingest_runner.py"), "--input", str(normalized_output)]
+    if args.batch_size != 1:
+        ingest_cmd += ["--batch-size", str(args.batch_size)]
     if args.limit and args.limit > 0:
         ingest_cmd += ["--limit", str(args.limit)]
     if args.apply:

@@ -1,4 +1,10 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from chromadb.api.types import Embedding
 
 
 @dataclass
@@ -20,31 +26,15 @@ class ChunkIngestService:
             or self.vector_db.has_vector(chunk_id)
         )
 
-        document_store_ok = self.document_repo.save_document_chunk(chunk_id, text, metadata)
-        if not document_store_ok:
-            return IngestResult(
-                chunk_id=chunk_id,
-                document_store_written=False,
-                chroma_written=False,
-                updated_existing=exists_before,
-            )
-
-        chroma_ok = self.vector_db.add_or_update_vector(chunk_id, text, metadata=metadata)
-        if not chroma_ok:
-            try:
-                self.document_repo.delete_document_chunk(chunk_id)
-            except Exception:
-                pass
-            return IngestResult(
-                chunk_id=chunk_id,
-                document_store_written=True,
-                chroma_written=False,
-                updated_existing=exists_before,
-            )
-
+        saved = self.ingest_batch([(chunk_id, text, metadata)])
         return IngestResult(
             chunk_id=chunk_id,
-            document_store_written=True,
-            chroma_written=True,
+            document_store_written=saved,
+            chroma_written=saved,
             updated_existing=exists_before,
+        )
+
+    def ingest_batch(self, chunks: list[tuple[str, str, dict]], *, reused: dict[str, Embedding] | None = None) -> bool:
+        return self.document_repo.save_document_chunks(
+            chunks, before_commit=lambda: self.vector_db.add_or_update_vectors(chunks, reused=reused),
         )

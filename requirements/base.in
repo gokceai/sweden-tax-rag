@@ -3,5 +3,5 @@ python-dotenv
 pydantic
 pydantic-settings
 cryptography
-chromadb
+chromadb==1.5.6
 langchain-text-splitters

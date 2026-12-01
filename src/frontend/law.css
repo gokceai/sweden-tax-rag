@@ -1,0 +1,6 @@
+html { color-scheme: light; background: #f1ede5; }
+body, .gradio-container { background: #f1ede5 !important; }
+.gradio-container { max-width: none !important; min-height: 100vh; padding: 0 !important; }
+.gradio-container footer { display: none !important; }
+.gradio-container main.app { padding: 0 !important; }
+.bench-host, .bench-host .html-container { overflow: visible !important; padding: 0 !important; border: 0 !important; background: transparent !important; }

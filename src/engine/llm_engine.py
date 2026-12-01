@@ -206,10 +206,16 @@ class AnswerGenerator:
         if len(combined_context) > self.settings.MAX_CONTEXT_CHARS:
             combined_context = combined_context[: self.settings.MAX_CONTEXT_CHARS]
 
+        system_prompt = (
+            self.settings.SFS_SYSTEM_PROMPT
+            if getattr(self.settings, "SFS_HYBRID_SEARCH", False)
+            else self.settings.SYSTEM_PROMPT_CONTENT
+        )
+
         messages = [
             {
                 "role": "system",
-                "content": self.settings.SYSTEM_PROMPT_CONTENT.format(
+                "content": system_prompt.format(
                     context=combined_context,
                 ),
             },
